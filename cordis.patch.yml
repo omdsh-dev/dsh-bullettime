@@ -1,0 +1,6 @@
+# dsh-bullettime bundle patch (dual-face: Node host "." + Web client "./client")
+# Guards against double-mounting if an aggregate bundle already loads dsh-bullettime.
+- insert:
+    - id: dsh-bullettime
+      name: dsh-bullettime
+      disabled: !!js "[...ctx.loader.entries()].some((e) => e.options.name === 'dsh-bullettime' && e.options.id !== 'dsh-bullettime' && !e.disabled)"
