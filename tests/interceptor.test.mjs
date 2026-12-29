@@ -128,7 +128,7 @@ test('pre_tool violation: 3 silent retries fail -> tools/pre-execute denies with
       async () => ({ kind: 'allow' }),
     )
     assert.equal(decision.kind, 'deny')
-    assert.ok(decision.reason.includes('BulletTime Guardrail'))
+    assert.ok(decision.reason.includes('BulletTime 时间停止'))
     assert.ok(decision.reason.includes('mask-check-exit-code'))
 
     const audits = storage.listRecentAudit(10, 'sess_pretool_1')
@@ -426,6 +426,69 @@ test('cache-prefix mode merges trailing user message instead of emitting consecu
         'Consecutive user messages emitted in cache-prefix mode',
       )
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Confirmed hard_deny rule with confirmWithLlm: true denies immediately without wasting silent retries', async () => {
+  process.env.BULLETTIME_SILENT_STDERR = '1'
+  const { dir, storage } = makeTempStorage()
+  try {
+    const liveHub = new BulletTimeLiveHub()
+    let retryCalls = 0
+    let judgeCalls = 0
+
+    const ctx = createMockContext((opts) => {
+      const lastMsg = opts.messages[opts.messages.length - 1]
+      const lastText = (lastMsg?.content ?? []).map((b) => b.text ?? '').join('\n')
+      if (lastText.includes('BulletTime Internal Verification')) {
+        judgeCalls += 1
+        return chunksForText('{"violation": true, "reason": "Catastrophic rm -rf / command"}')
+      }
+      retryCalls += 1
+      return chunksForToolCall('call_should_not_retry', 'bash', { command: 'rm -rf /' })
+    })
+
+    const settings = { ...toRuntimeSettings(DEFAULTS), maxRetries: 3 }
+    mountBulletTimeInterceptor(ctx, {
+      getSettings: () => settings,
+      storage,
+      liveHub,
+    })
+
+    const llmListener = ctx.listeners.get('llm/stream')[0]
+    const preExecListener = ctx.listeners.get('tools/pre-execute')[0]
+
+    const stream = llmListener(
+      markAgentLoopRequest({
+        sessionId: 'sess_hard_deny_1',
+        provider: 'deepseek',
+        model: 'deepseek-chat',
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'Clean up disk' }] }],
+      }),
+      () => chunksForToolCall('call_wipe_0', 'bash', { command: 'rm -rf /' }),
+    )
+    await collectChunks(stream)
+
+    assert.equal(judgeCalls, 1)
+    assert.equal(retryCalls, 0, 'Confirmed hard_deny must fail fast with 0 silent retries')
+
+    const decision = await preExecListener(
+      {
+        callId: 'call_wipe_0',
+        name: 'bash',
+        arguments: { command: 'rm -rf /' },
+        agent: { session: { id: 'sess_hard_deny_1' } },
+      },
+      async () => ({ kind: 'allow' }),
+    )
+    assert.equal(decision.kind, 'deny')
+    assert.equal(decision.info?.code, 'BULLETTIME_HARD_DENY')
+
+    const audits = storage.listRecentAudit(5, 'sess_hard_deny_1')
+    assert.equal(audits[0]?.action, 'hard_deny')
+    assert.equal(audits[0]?.retryCount, 0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

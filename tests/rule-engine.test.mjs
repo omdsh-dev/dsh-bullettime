@@ -8,7 +8,7 @@ import {
   validateRule,
 } from '../lib/index.js'
 
-test('DEFAULT_DAILY_RULES contains 18 valid daily-use rules (17 enabled + 1 opt-in)', () => {
+test('DEFAULT_DAILY_RULES contains 18 valid bilingual rules all with confirmWithLlm: true', () => {
   assert.equal(DEFAULT_DAILY_RULES.length, 18)
   const enabled = DEFAULT_DAILY_RULES.filter((r) => r.enabled)
   const disabled = DEFAULT_DAILY_RULES.filter((r) => !r.enabled)
@@ -16,7 +16,7 @@ test('DEFAULT_DAILY_RULES contains 18 valid daily-use rules (17 enabled + 1 opt-
   assert.equal(disabled.length, 1)
   assert.equal(disabled[0].id, 'analysis-paralysis-no-edits')
 
-  // Every built-in rule must pass our own health validator cleanly.
+  // Every built-in rule must pass our own health validator cleanly, enable confirmWithLlm, and carry zh+en i18n.
   for (const rule of DEFAULT_DAILY_RULES) {
     const report = validateRule(rule, { allowExistingId: true })
     assert.equal(
@@ -24,6 +24,10 @@ test('DEFAULT_DAILY_RULES contains 18 valid daily-use rules (17 enabled + 1 opt-
       true,
       `Built-in rule "${rule.id}" failed validation: ${JSON.stringify(report.issues)}`,
     )
+    assert.equal(rule.confirmWithLlm, true, `Built-in rule "${rule.id}" must enable confirmWithLlm`)
+    assert.ok(rule.llmCheckPrompt && rule.llmCheckPrompt.length >= 10, `Built-in rule "${rule.id}" missing llmCheckPrompt`)
+    assert.ok(rule.i18n?.zh?.name && rule.i18n?.zh?.description, `Built-in rule "${rule.id}" missing zh i18n`)
+    assert.ok(rule.i18n?.en?.name && rule.i18n?.en?.description, `Built-in rule "${rule.id}" missing en i18n`)
     assert.ok(rule.hintPrompt.length >= 10)
   }
 })
@@ -59,7 +63,7 @@ test('Safety rules catch catastrophic wipe, destructive git reset, and self-matc
     state,
   )
   assert.equal(wipe.matched[0]?.id, 'catastrophic-fs-or-system-wipe')
-  assert.equal(wipe.matched[0]?.confirmWithLlm, false)
+  assert.equal(wipe.matched[0]?.confirmWithLlm, true)
 
   const gitReset = evaluateRules(
     DEFAULT_DAILY_RULES,

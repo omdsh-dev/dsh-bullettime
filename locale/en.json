@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "BulletTime",
+    "description": "Runtime time-freeze guardrails and visual rule library: Stage-1 deterministic filtering, Stage-2 KV-cache semantic verification, silent retries, corrective hint injection, official SideChat rule reflection, and AI-assisted rule editing."
+  }
+}

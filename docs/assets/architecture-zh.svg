@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" role="img" aria-label="BulletTime 时间停止工作原理架构图">
+  <defs>
+    <style>
+      .font-sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .title { font-size: 18px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-size: 12.5px; fill: #475569; }
+      .section-label { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; fill: #64748B; }
+      .card-title { font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .card-body { font-size: 11.5px; fill: #475569; }
+      .card-mono { font-size: 10.8px; fill: #334155; }
+      .badge-text { font-size: 10.5px; font-weight: 600; }
+      .flow-label { font-size: 10.5px; font-weight: 600; }
+    </style>
+    <filter id="cardShadowZh" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06" />
+    </filter>
+    <marker id="arrowBlueZh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4176E6" />
+    </marker>
+    <marker id="arrowGreenZh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#16A34A" />
+    </marker>
+    <marker id="arrowRedZh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#DC2626" />
+    </marker>
+    <marker id="arrowAmberZh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#D97706" />
+    </marker>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="4" y="4" width="1112" height="632" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2" />
+
+  <!-- Header -->
+  <g transform="translate(28, 22)">
+    <rect x="0" y="0" width="36" height="36" rx="9" fill="#EEF3FE" stroke="#C7D7FA" stroke-width="1" />
+    <g transform="translate(8, 8)" fill="none" stroke="#4176E6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="10" cy="11" r="6.8" />
+      <path d="M7.8 2h4.4M10 2v2" />
+      <path d="M15.4 5.5l1.3-1.3" />
+      <path d="M10.5 7.4L8.1 11.4h2.3l-.9 3.6 3.2-4.4h-2.3l.1-3.2z" fill="#4176E6" stroke="none" />
+    </g>
+    <text x="48" y="16" class="font-sans title">BulletTime（时间停止）— 运行时护栏工作原理架构图</text>
+    <text x="48" y="34" class="font-sans subtitle">在危险工具执行或草率结束回合前“冻结时间”：零开销初筛 → 复用 KV Cache 语义复核 → 静默重试自愈或精准纠偏兜底。</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- TOP SECTION: RUNTIME TIME-FREEZE PIPELINE                              -->
+  <!-- ====================================================================== -->
+  <rect x="24" y="74" width="1072" height="332" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+  <text x="40" y="96" class="font-sans section-label">运行时拦截管线（LLM/STREAM 缓冲拦截 + TOOLS/PRE-EXECUTE 拒绝 + AGENT/TURN-STOPPING 纠偏续步）</text>
+
+  <!-- Fast-path Green Ceiling Lane -->
+  <rect x="220" y="108" width="516" height="28" rx="14" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1" />
+  <circle cx="238" cy="122" r="4" fill="#16A34A" />
+  <text x="250" y="126" class="font-sans flow-label" fill="#15803D">&gt;97% 正常回合 &amp; 误报复核放行 → 零打扰直接执行工具或输出回复</text>
+
+  <!-- Time-Freeze Buffer Zone -->
+  <rect x="208" y="148" width="496" height="196" rx="12" fill="#F8FAFF" stroke="#93B4F5" stroke-width="1.2" stroke-dasharray="6 4" />
+  <rect x="224" y="138" width="152" height="19" rx="9.5" fill="#4176E6" />
+  <text x="300" y="151" text-anchor="middle" class="font-sans badge-text" fill="#FFFFFF">时间停止 · 冻结缓冲区</text>
+
+  <!-- Node 0: LLM Stream Candidate -->
+  <g transform="translate(38, 174)" filter="url(#cardShadowZh)">
+    <rect x="0" y="0" width="144" height="136" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+    <rect x="12" y="12" width="76" height="18" rx="9" fill="#F1F5F9" />
+    <text x="50" y="24.5" text-anchor="middle" class="font-mono badge-text" fill="#475569">llm/stream</text>
+    <text x="12" y="49" class="font-sans card-title">模型候选输出</text>
+    <text x="12" y="69" class="font-sans card-body">在送交 DSH 执行前</text>
+    <text x="12" y="85" class="font-sans card-body">于流式缓冲中暂停：</text>
+    <rect x="12" y="96" width="56" height="22" rx="5" fill="#EEF3FE" />
+    <text x="40" y="110.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">调用前</text>
+    <rect x="74" y="96" width="58" height="22" rx="5" fill="#FEF3C7" />
+    <text x="103" y="110.5" text-anchor="middle" class="font-sans badge-text" fill="#B45309">结束前</text>
+  </g>
+
+  <!-- Arrow 0 -> 1 -->
+  <line x1="182" y1="242" x2="220" y2="242" stroke="#4176E6" stroke-width="1.8" marker-end="url(#arrowBlueZh)" />
+
+  <!-- Node 1: Stage 1 Deterministic Filter -->
+  <g transform="translate(224, 168)" filter="url(#cardShadowZh)">
+    <rect x="0" y="0" width="212" height="162" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+    <rect x="12" y="12" width="96" height="20" rx="10" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="0.8" />
+    <text x="60" y="25.5" text-anchor="middle" class="font-mono badge-text" fill="#334155">0 ms · 0 Token</text>
+    <text x="196" y="25" text-anchor="end" class="font-mono badge-text" fill="#94A3B8">01</text>
+    <text x="12" y="51" class="font-sans card-title">Stage-1 确定性筛选</text>
+    <text x="12" y="72" class="font-sans card-body">• 工具名 &amp; run_code PTC 解析</text>
+    <text x="12" y="90" class="font-sans card-body">• 命令 / 参数 / 路径 / 文本正则</text>
+    <text x="12" y="108" class="font-sans card-body">• 排除白名单（命中即放行）</text>
+    <text x="12" y="126" class="font-sans card-body">• 实时会话状态前置条件</text>
+    <line x1="12" y1="138" x2="200" y2="138" stroke="#E2E8F0" stroke-width="1" />
+    <text x="12" y="153" class="font-sans card-mono" fill="#64748B">内置 18 条日常规则（正则防 ReDoS）</text>
+  </g>
+
+  <!-- Arrow 1 -> Clean Pass Up -->
+  <path d="M 330 168 L 330 139" fill="none" stroke="#16A34A" stroke-width="1.6" marker-end="url(#arrowGreenZh)" />
+  <text x="337" y="157" class="font-sans flow-label" fill="#16A34A">未命中</text>
+
+  <!-- Arrow 1 -> 2 (Match) -->
+  <line x1="436" y1="242" x2="466" y2="242" stroke="#4176E6" stroke-width="1.8" marker-end="url(#arrowBlueZh)" />
+  <text x="451" y="233" text-anchor="middle" class="font-sans flow-label" fill="#4176E6">命中</text>
+
+  <!-- Node 2: Stage 2 Semantic Verify -->
+  <g transform="translate(470, 168)" filter="url(#cardShadowZh)">
+    <rect x="0" y="0" width="220" height="162" rx="10" fill="#FFFFFF" stroke="#93B4F5" stroke-width="1.3" />
+    <rect x="12" y="12" width="100" height="20" rx="10" fill="#EEF3FE" stroke="#C7D7FA" stroke-width="0.8" />
+    <text x="62" y="25.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">KV Cache 复用</text>
+    <text x="206" y="25" text-anchor="end" class="font-mono badge-text" fill="#4176E6">02</text>
+    <text x="12" y="51" class="font-sans card-title">Stage-2 LLM 语义复核</text>
+    <text x="12" y="72" class="font-sans card-body">• 全部 18 条内置规则默认开启</text>
+    <text x="12" y="90" class="font-sans card-body">• 复用主会话前缀（~98% 缓存命中）</text>
+    <text x="12" y="108" class="font-sans card-body">• 尊重用户明确指令，消除误拦</text>
+    <text x="12" y="126" class="font-sans card-body">• 默认 32K Token 上限（可配置）</text>
+    <line x1="12" y1="138" x2="208" y2="138" stroke="#E2E8F0" stroke-width="1" />
+    <text x="12" y="153" class="font-mono card-mono" fill="#4176E6">判决 JSON: {"violation": bool}</text>
+  </g>
+
+  <!-- Arrow 2 -> FP Suppressed Up -->
+  <path d="M 580 168 L 580 139" fill="none" stroke="#16A34A" stroke-width="1.6" marker-end="url(#arrowGreenZh)" />
+  <text x="588" y="157" class="font-sans flow-label" fill="#16A34A">误报放行</text>
+
+  <!-- Split Arrows from Stage 2 to 3A and 3B -->
+  <path d="M 690 218 L 718 218 L 718 158 L 748 158" fill="none" stroke="#DC2626" stroke-width="1.8" marker-end="url(#arrowRedZh)" />
+  <path d="M 690 264 L 718 264 L 718 286 L 748 286" fill="none" stroke="#D97706" stroke-width="1.8" marker-end="url(#arrowAmberZh)" />
+
+  <!-- Node 3A: Hard Deny Fast-Path -->
+  <g transform="translate(752, 108)" filter="url(#cardShadowZh)">
+    <rect x="0" y="0" width="328" height="96" rx="10" fill="#FFFFFF" stroke="#FECACA" stroke-width="1.3" />
+    <rect x="12" y="11" width="76" height="20" rx="10" fill="#FEF2F2" stroke="#FECACA" stroke-width="0.8" />
+    <text x="50" y="24.5" text-anchor="middle" class="font-sans badge-text" fill="#DC2626">硬拒绝</text>
+    <rect x="94" y="11" width="114" height="20" rx="10" fill="#FFF7ED" />
+    <text x="151" y="24.5" text-anchor="middle" class="font-sans badge-text" fill="#C2410C">0 次无效重试</text>
+    <text x="314" y="24" text-anchor="end" class="font-mono badge-text" fill="#DC2626">03A</text>
+    <text x="12" y="50" class="font-sans card-title">确认高危后立即执行前拒绝</text>
+    <text x="12" y="69" class="font-sans card-body">灾难性删除、未经请求的强推/重置一旦复核确认，</text>
+    <text x="12" y="85" class="font-sans card-body">直接在 tools/pre-execute 拦截并返回安全替代指引。</text>
+  </g>
+
+  <!-- Node 3B: Time-Freeze Silent Retry & Hint Fallback -->
+  <g transform="translate(752, 218)" filter="url(#cardShadowZh)">
+    <rect x="0" y="0" width="328" height="148" rx="10" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1.3" />
+    <rect x="12" y="11" width="76" height="20" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="0.8" />
+    <text x="50" y="24.5" text-anchor="middle" class="font-sans badge-text" fill="#B45309">重试纠偏</text>
+    <rect x="94" y="11" width="116" height="20" rx="10" fill="#EEF3FE" />
+    <text x="152" y="24.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">静默重试（默认 3 次）</text>
+    <text x="314" y="24" text-anchor="end" class="font-mono badge-text" fill="#D97706">03B</text>
+    <text x="12" y="50" class="font-sans card-title">时间停止静默重试 → 原生纠偏兜底</text>
+    <text x="12" y="69" class="font-sans card-body">• 重试通过 → 无感自愈，不污染主对话上下文</text>
+    <text x="12" y="86" class="font-sans card-body">• 重试耗尽 → 经工具拒绝或回合续步注入 hintPrompt</text>
+    <text x="12" y="103" class="font-sans card-body">  引导 Agent 立刻按规修正（如补跑测试、去 || true）</text>
+    <rect x="12" y="114" width="304" height="24" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9" />
+    <text x="164" y="129.5" text-anchor="middle" class="font-sans badge-text" fill="#334155">人工紧急放行：底部实时条点击「放行本次」立即解除冻结</text>
+  </g>
+
+  <!-- Silent Retry Loopback Arrow -->
+  <path d="M 916 366 L 916 388 L 110 388 L 110 314" fill="none" stroke="#4176E6" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrowBlueZh)" />
+  <rect x="418" y="378" width="244" height="20" rx="10" fill="#EEF3FE" stroke="#C7D7FA" stroke-width="0.8" />
+  <text x="540" y="391.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">静默重试闭环（复用同一 KV Cache 前缀）</text>
+
+  <!-- ====================================================================== -->
+  <!-- BOTTOM SECTION: ZERO-INJECTION EVOLUTION & OBSERVABILITY               -->
+  <!-- ====================================================================== -->
+  <rect x="24" y="424" width="1072" height="196" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+  <text x="40" y="447" class="font-sans section-label">零工具注入的规则自进化与可视化可观测体系</text>
+  <rect x="826" y="432" width="254" height="22" rx="11" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1" />
+  <circle cx="840" cy="443" r="4" fill="#16A34A" />
+  <text x="851" y="447" class="font-sans badge-text" fill="#15803D">平时向普通 Agent 严格零工具注入</text>
+
+  <!-- Bottom Card 1: Official SideChat Reflection -->
+  <g transform="translate(40, 466)" filter="url(#cardShadowZh)">
+    <rect x="0" y="0" width="332" height="136" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="14" y="13" width="136" height="20" rx="10" fill="#EEF3FE" />
+    <text x="82" y="26.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">底部操作栏 ✨ 总结规则</text>
+    <text x="14" y="52" class="font-sans card-title">官方 SideChat 规则复盘</text>
+    <text x="14" y="72" class="font-sans card-body">• 以 origin:'side' 分叉并自动折叠继承历史</text>
+    <text x="14" y="90" class="font-sans card-body">• 仅对该侧会话临时授予 list / propose 工具</text>
+    <text x="14" y="108" class="font-sans card-body">• 侧栏顶部实时审阅草案 Diff，一键合入或回滚</text>
+    <text x="14" y="125" class="font-sans card-mono" fill="#64748B">不污染主会话上下文与左侧会话列表</text>
+  </g>
+
+  <!-- Bottom Card 2: AI Rule-Edit Chat + Visual Builder -->
+  <g transform="translate(394, 466)" filter="url(#cardShadowZh)">
+    <rect x="0" y="0" width="332" height="136" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="14" y="13" width="132" height="20" rx="10" fill="#EEF3FE" />
+    <text x="80" y="26.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">让 LLM 修改 / AI 新建</text>
+    <text x="14" y="52" class="font-sans card-title">专属 AI 改规则对话 + 可视化表单</text>
+    <text x="14" y="72" class="font-sans card-body">• 点击后新开专属对话并带入当前规则配置</text>
+    <text x="14" y="90" class="font-sans card-body">• 仅对该会话授予 list / save / delete 工具</text>
+    <text x="14" y="108" class="font-sans card-body">• 校验通过直接保存并自动创建回滚快照</text>
+    <text x="14" y="125" class="font-sans card-mono" fill="#64748B">同时保留可视化条件表单与高级 JSON 切换</text>
+  </g>
+
+  <!-- Bottom Card 3: Persistent Telemetry & Bilingual i18n -->
+  <g transform="translate(748, 466)" filter="url(#cardShadowZh)">
+    <rect x="0" y="0" width="332" height="136" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="14" y="13" width="128" height="20" rx="10" fill="#F0FDF4" />
+    <text x="78" y="26.5" text-anchor="middle" class="font-sans badge-text" fill="#15803D">持久统计 + 中英双语</text>
+    <text x="14" y="52" class="font-sans card-title">可视化原理统计与完整 i18n</text>
+    <text x="14" y="72" class="font-sans card-body">• 独立 stats.json 持久化累计拦截与重试次数</text>
+    <text x="14" y="90" class="font-sans card-body">• 主页直观展示自愈率、硬拒与复核排误数</text>
+    <text x="14" y="108" class="font-sans card-body">• 18 条内置规则及全部界面完整支持中英切换</text>
+    <text x="14" y="125" class="font-sans card-mono" fill="#64748B">深度适配 DSH 原生 --dsw-* 深浅主题令牌</text>
+  </g>
+</svg>

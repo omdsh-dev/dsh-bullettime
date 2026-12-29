@@ -107,7 +107,7 @@ export class BulletTimeLiveHub {
       maxRetries: prev.maxRetries,
       ruleIds: prev.ruleIds,
       ruleNames: prev.ruleNames,
-      reason: 'Bypassed by user',
+      reason: '用户已手动放行',
       canBypass: false,
     })
     return true

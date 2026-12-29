@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" role="img" aria-label="BulletTime Time-Freeze Architecture Diagram">
+  <defs>
+    <style>
+      .font-sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .title { font-size: 18px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-size: 12.5px; fill: #475569; }
+      .section-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: #64748B; }
+      .card-title { font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .card-body { font-size: 11.5px; fill: #475569; }
+      .card-mono { font-size: 10.8px; fill: #334155; }
+      .badge-text { font-size: 10.5px; font-weight: 600; }
+      .flow-label { font-size: 10.5px; font-weight: 600; }
+    </style>
+    <filter id="cardShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06" />
+    </filter>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#64748B" />
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4176E6" />
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#16A34A" />
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#DC2626" />
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#D97706" />
+    </marker>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="4" y="4" width="1112" height="632" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2" />
+
+  <!-- Header -->
+  <g transform="translate(28, 22)">
+    <rect x="0" y="0" width="36" height="36" rx="9" fill="#EEF3FE" stroke="#C7D7FA" stroke-width="1" />
+    <!-- Stopwatch + lightning mark -->
+    <g transform="translate(8, 8)" fill="none" stroke="#4176E6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="10" cy="11" r="6.8" />
+      <path d="M7.8 2h4.4M10 2v2" />
+      <path d="M15.4 5.5l1.3-1.3" />
+      <path d="M10.5 7.4L8.1 11.4h2.3l-.9 3.6 3.2-4.4h-2.3l.1-3.2z" fill="#4176E6" stroke="none" />
+    </g>
+    <text x="48" y="16" class="font-sans title">BulletTime — Runtime Time-Freeze Guardrail Architecture</text>
+    <text x="48" y="34" class="font-sans subtitle">Intercepts candidate LLM outputs in-flight before tool execution or turn completion, verifies with KV-cache reuse, and self-heals silently.</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- TOP SECTION: RUNTIME TIME-FREEZE PIPELINE                              -->
+  <!-- ====================================================================== -->
+  <rect x="24" y="74" width="1072" height="332" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+  <text x="40" y="96" class="font-sans section-label">RUNTIME INTERCEPTION PIPELINE (LLM/STREAM + TOOLS/PRE-EXECUTE + AGENT/TURN-STOPPING)</text>
+
+  <!-- Fast-path Green Ceiling Lane (Clean Turns + False Positives) -->
+  <rect x="220" y="108" width="516" height="28" rx="14" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1" />
+  <circle cx="238" cy="122" r="4" fill="#16A34A" />
+  <text x="250" y="126" class="font-sans flow-label" fill="#15803D">&gt;97% Clean Turns &amp; False Positives Cleared → Zero-Disruption Direct Execution / Reply</text>
+
+  <!-- Time-Freeze Buffer Zone (dashed blue container around Stage 1 & Stage 2) -->
+  <rect x="208" y="148" width="496" height="196" rx="12" fill="#F8FAFF" stroke="#93B4F5" stroke-width="1.2" stroke-dasharray="6 4" />
+  <rect x="224" y="138" width="176" height="19" rx="9.5" fill="#4176E6" />
+  <text x="312" y="151" text-anchor="middle" class="font-sans badge-text" fill="#FFFFFF">TIME-FREEZE BUFFER ZONE</text>
+
+  <!-- Node 0: LLM Stream Candidate -->
+  <g transform="translate(38, 174)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="144" height="136" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+    <rect x="12" y="12" width="76" height="18" rx="9" fill="#F1F5F9" />
+    <text x="50" y="24.5" text-anchor="middle" class="font-mono badge-text" fill="#475569">llm/stream</text>
+    <text x="12" y="49" class="font-sans card-title">Agent Draft</text>
+    <text x="12" y="69" class="font-sans card-body">Buffered before</text>
+    <text x="12" y="85" class="font-sans card-body">yielding to DSH:</text>
+    <rect x="12" y="96" width="54" height="22" rx="5" fill="#EEF3FE" />
+    <text x="39" y="110.5" text-anchor="middle" class="font-mono badge-text" fill="#4176E6">pre_tool</text>
+    <rect x="72" y="96" width="60" height="22" rx="5" fill="#FEF3C7" />
+    <text x="102" y="110.5" text-anchor="middle" class="font-mono badge-text" fill="#B45309">pre_finish</text>
+  </g>
+
+  <!-- Arrow 0 -> 1 -->
+  <line x1="182" y1="242" x2="220" y2="242" stroke="#4176E6" stroke-width="1.8" marker-end="url(#arrowBlue)" />
+
+  <!-- Node 1: Stage 1 Deterministic Filter -->
+  <g transform="translate(224, 168)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="212" height="162" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+    <rect x="12" y="12" width="96" height="20" rx="10" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="0.8" />
+    <text x="60" y="25.5" text-anchor="middle" class="font-mono badge-text" fill="#334155">0 ms · 0 Tokens</text>
+    <text x="188" y="25" text-anchor="end" class="font-mono badge-text" fill="#94A3B8">01</text>
+    <text x="12" y="51" class="font-sans card-title">Stage-1 Deterministic</text>
+    <text x="12" y="72" class="font-sans card-body">• Tool names &amp; run_code AST</text>
+    <text x="12" y="90" class="font-sans card-body">• Command / Args / Path regex</text>
+    <text x="12" y="108" class="font-sans card-body">• Exclude whitelist patterns</text>
+    <text x="12" y="126" class="font-sans card-body">• Live SessionState conditions</text>
+    <line x1="12" y1="138" x2="200" y2="138" stroke="#E2E8F0" stroke-width="1" />
+    <text x="12" y="153" class="font-mono card-mono" fill="#64748B">18 curated rules (ReDoS-safe)</text>
+  </g>
+
+  <!-- Arrow 1 -> Clean Pass Up -->
+  <path d="M 330 168 L 330 139" fill="none" stroke="#16A34A" stroke-width="1.6" marker-end="url(#arrowGreen)" />
+  <text x="337" y="157" class="font-sans flow-label" fill="#16A34A">Clean</text>
+
+  <!-- Arrow 1 -> 2 (Match) -->
+  <line x1="436" y1="242" x2="466" y2="242" stroke="#4176E6" stroke-width="1.8" marker-end="url(#arrowBlue)" />
+  <text x="451" y="233" text-anchor="middle" class="font-sans flow-label" fill="#4176E6">Hit</text>
+
+  <!-- Node 2: Stage 2 Semantic Verify -->
+  <g transform="translate(470, 168)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="220" height="162" rx="10" fill="#FFFFFF" stroke="#93B4F5" stroke-width="1.3" />
+    <rect x="12" y="12" width="108" height="20" rx="10" fill="#EEF3FE" stroke="#C7D7FA" stroke-width="0.8" />
+    <text x="66" y="25.5" text-anchor="middle" class="font-mono badge-text" fill="#4176E6">KV-Cache Reuse</text>
+    <text x="206" y="25" text-anchor="end" class="font-mono badge-text" fill="#4176E6">02</text>
+    <text x="12" y="51" class="font-sans card-title">Stage-2 Semantic Verify</text>
+    <text x="12" y="72" class="font-sans card-body">• Enabled on all 18 built-in rules</text>
+    <text x="12" y="90" class="font-sans card-body">• Reuses exact prefix (~98% hit)</text>
+    <text x="12" y="108" class="font-sans card-body">• Honors explicit user overrides</text>
+    <text x="12" y="126" class="font-sans card-body">• 32K default judgeMaxTokens</text>
+    <line x1="12" y1="138" x2="208" y2="138" stroke="#E2E8F0" stroke-width="1" />
+    <text x="12" y="153" class="font-mono card-mono" fill="#4176E6">JSON verdict: {"violation": bool}</text>
+  </g>
+
+  <!-- Arrow 2 -> FP Suppressed Up -->
+  <path d="M 580 168 L 580 139" fill="none" stroke="#16A34A" stroke-width="1.6" marker-end="url(#arrowGreen)" />
+  <text x="588" y="157" class="font-sans flow-label" fill="#16A34A">False Positive</text>
+
+  <!-- Split Arrows from Stage 2 to 3A (hard_deny) and 3B (block) -->
+  <path d="M 690 218 L 718 218 L 718 158 L 748 158" fill="none" stroke="#DC2626" stroke-width="1.8" marker-end="url(#arrowRed)" />
+  <path d="M 690 264 L 718 264 L 718 286 L 748 286" fill="none" stroke="#D97706" stroke-width="1.8" marker-end="url(#arrowAmber)" />
+
+  <!-- Node 3A: Hard Deny Fast-Path -->
+  <g transform="translate(752, 108)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="328" height="96" rx="10" fill="#FFFFFF" stroke="#FECACA" stroke-width="1.3" />
+    <rect x="12" y="11" width="96" height="20" rx="10" fill="#FEF2F2" stroke="#FECACA" stroke-width="0.8" />
+    <text x="60" y="24.5" text-anchor="middle" class="font-mono badge-text" fill="#DC2626">hard_deny</text>
+    <rect x="114" y="11" width="114" height="20" rx="10" fill="#FFF7ED" />
+    <text x="171" y="24.5" text-anchor="middle" class="font-sans badge-text" fill="#C2410C">0 Retries Wasted</text>
+    <text x="314" y="24" text-anchor="end" class="font-mono badge-text" fill="#DC2626">03A</text>
+    <text x="12" y="50" class="font-sans card-title">Instant Pre-Execute Block + Hint</text>
+    <text x="12" y="69" class="font-sans card-body">Confirmed catastrophic/destructive calls fail fast</text>
+    <text x="12" y="85" class="font-sans card-body">in tools/pre-execute with safe alternative guidance.</text>
+  </g>
+
+  <!-- Node 3B: Time-Freeze Silent Retry & Hint Fallback -->
+  <g transform="translate(752, 218)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="328" height="148" rx="10" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1.3" />
+    <rect x="12" y="11" width="60" height="20" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="0.8" />
+    <text x="42" y="24.5" text-anchor="middle" class="font-mono badge-text" fill="#B45309">block</text>
+    <rect x="78" y="11" width="128" height="20" rx="10" fill="#EEF3FE" />
+    <text x="142" y="24.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">Silent Retry (1..3x)</text>
+    <text x="314" y="24" text-anchor="end" class="font-mono badge-text" fill="#D97706">03B</text>
+    <text x="12" y="50" class="font-sans card-title">Time-Freeze Retry → Corrective Hint</text>
+    <text x="12" y="69" class="font-sans card-body">• Retry passes → self-healed transparently!</text>
+    <text x="12" y="86" class="font-sans card-body">• Retries exhausted → native deny / turn steer</text>
+    <text x="12" y="103" class="font-sans card-body">  injecting actionable hintPrompt to guide repair.</text>
+    <rect x="12" y="114" width="304" height="24" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9" />
+    <text x="164" y="129.5" text-anchor="middle" class="font-sans badge-text" fill="#334155">Human Escape Hatch: Live Bar "Skip once" releases immediately</text>
+  </g>
+
+  <!-- Silent Retry Loopback Arrow from 3B back to Node 0 -->
+  <path d="M 916 366 L 916 388 L 110 388 L 110 314" fill="none" stroke="#4176E6" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrowBlue)" />
+  <rect x="424" y="378" width="232" height="20" rx="10" fill="#EEF3FE" stroke="#C7D7FA" stroke-width="0.8" />
+  <text x="540" y="391.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">Silent Retry Loop (Reuses Same KV Prefix)</text>
+
+  <!-- ====================================================================== -->
+  <!-- BOTTOM SECTION: ZERO-INJECTION EVOLUTION & OBSERVABILITY               -->
+  <!-- ====================================================================== -->
+  <rect x="24" y="424" width="1072" height="196" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+  <text x="40" y="447" class="font-sans section-label">ZERO-TOOL-INJECTION RULE EVOLUTION &amp; OBSERVABILITY</text>
+  <rect x="822" y="432" width="258" height="22" rx="11" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1" />
+  <circle cx="836" cy="443" r="4" fill="#16A34A" />
+  <text x="847" y="447" class="font-sans badge-text" fill="#15803D">0 Tools Injected into Normal Agents</text>
+
+  <!-- Bottom Card 1: Official SideChat Reflection -->
+  <g transform="translate(40, 466)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="332" height="136" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="14" y="13" width="126" height="20" rx="10" fill="#EEF3FE" />
+    <text x="77" y="26.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">Action Row Icon (✨)</text>
+    <text x="14" y="52" class="font-sans card-title">Official SideChat Reflection</text>
+    <text x="14" y="72" class="font-sans card-body">• Forks origin:'side' with folded history</text>
+    <text x="14" y="90" class="font-sans card-body">• Scopes list/propose ONLY to that side tab</text>
+    <text x="14" y="108" class="font-sans card-body">• Review diff inline → Merge or Rollback</text>
+    <text x="14" y="125" class="font-mono card-mono" fill="#64748B">Zero pollution to main chat or left sidebar</text>
+  </g>
+
+  <!-- Bottom Card 2: AI Rule-Edit Chat + Visual Builder -->
+  <g transform="translate(394, 466)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="332" height="136" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="14" y="13" width="136" height="20" rx="10" fill="#EEF3FE" />
+    <text x="82" y="26.5" text-anchor="middle" class="font-sans badge-text" fill="#4176E6">Edit / Create with LLM</text>
+    <text x="14" y="52" class="font-sans card-title">Dedicated AI Edit + Visual Form</text>
+    <text x="14" y="72" class="font-sans card-body">• Opens dedicated chat with rule context</text>
+    <text x="14" y="90" class="font-sans card-body">• Scopes list/save/delete ONLY to that chat</text>
+    <text x="14" y="108" class="font-sans card-body">• Auto rollback snapshot on every save</text>
+    <text x="14" y="125" class="font-mono card-mono" fill="#64748B">Plus visual condition chips &amp; raw JSON toggle</text>
+  </g>
+
+  <!-- Bottom Card 3: Persistent Telemetry & Bilingual i18n -->
+  <g transform="translate(748, 466)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="332" height="136" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="14" y="13" width="118" height="20" rx="10" fill="#F0FDF4" />
+    <text x="73" y="26.5" text-anchor="middle" class="font-sans badge-text" fill="#15803D">Live KPI + zh/en</text>
+    <text x="14" y="52" class="font-sans card-title">Persistent Stats &amp; Full i18n</text>
+    <text x="14" y="72" class="font-sans card-body">• Lifetime stats.json survives log rotation</text>
+    <text x="14" y="90" class="font-sans card-body">• Interceptions, retries, self-heal rate, FPs</text>
+    <text x="14" y="108" class="font-sans card-body">• 18 built-in rules with full zh / en copy</text>
+    <text x="14" y="125" class="font-mono card-mono" fill="#64748B">Native DSH light/dark --dsw-* design tokens</text>
+  </g>
+</svg>

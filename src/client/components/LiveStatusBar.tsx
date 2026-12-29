@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { LiveSessionStatus } from '../../shared/types.js'
 import { bulletTimeApi } from '../api.js'
-import { BulletTimeIcon, SkipIcon } from '../icons.tsx'
+import { BulletTimeIcon, SkipIcon, SpinnerIcon } from '../icons.tsx'
 import type { Translator } from '../locales.js'
 
 export interface LiveStatusBarViewProps {
@@ -73,22 +73,25 @@ export function LiveStatusBarView({
 
   return (
     <div className="bt-root">
-      <div className="bt-live-bar" role="status" aria-live="polite">
+      <div className="bt-live-bar" data-phase={status.phase} role="status" aria-live="polite">
         <div className="bt-live-left">
-          <span className="bt-pulse" />
-          <BulletTimeIcon size={14} />
-          <strong>{label}</strong>
-          {ruleText ? <span className="bt-card-id">· {ruleText}</span> : null}
+          {status.phase === 'checking' || status.phase === 'retrying' ? (
+            <SpinnerIcon size={14} />
+          ) : (
+            <BulletTimeIcon size={14} />
+          )}
+          <strong className="bt-live-label">{label}</strong>
+          {ruleText ? <span className="bt-live-rule">{ruleText}</span> : null}
         </div>
         {status.canBypass ? (
           <button
             type="button"
-            className="bt-btn"
+            className="bt-btn bt-btn-sm"
             disabled={bypassing}
             onClick={() => { void handleBypass() }}
           >
             <SkipIcon size={12} />
-            {bypassing ? t('live.bypassing') : t('live.bypass')}
+            <span>{bypassing ? t('live.bypassing') : t('live.bypass')}</span>
           </button>
         ) : null}
       </div>

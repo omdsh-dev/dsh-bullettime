@@ -49,8 +49,21 @@ export {
 } from './host/interceptor.js'
 export type { InterceptorDeps } from './host/interceptor.js'
 export { BulletTimeReflectionEngine } from './host/reflection.js'
-export type { ReflectionEngineDeps, StartReflectionInput } from './host/reflection.js'
+export type {
+  ReflectionEngineDeps,
+  RuleEditSessionResult,
+  StartReflectionInput,
+  StartRuleEditInput,
+} from './host/reflection.js'
 export { createBulletTimeRouteTable, mountBulletTimeApiRoutes } from './host/api-routes.js'
+export {
+  normalizeLocale,
+  resolveRuleDescription,
+  resolveRuleField,
+  resolveRuleHintPrompt,
+  resolveRuleLlmCheckPrompt,
+  resolveRuleName,
+} from './shared/i18n.js'
 export { hasStage1Filter, validateRegexPattern, validateRule } from './shared/validation.js'
 export type * from './shared/types.js'
 
@@ -73,7 +86,9 @@ export function apply(ctx: Context, config: unknown = {}): void {
     storage,
     getSettings,
   })
-  reflection.registerReflectionTools()
+  // Strict zero-tool-injection guarantee: NEVER register tools at startup.
+  // Tools are lazily mounted and scoped ONLY when the user explicitly clicks
+  // "Reflect Rules" or "Edit/Create Rule with LLM" (or resumes such a session).
   reflection.mountLifecycleObserver()
 
   mountBulletTimeInterceptor(ctx, {

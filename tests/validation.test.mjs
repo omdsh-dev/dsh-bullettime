@@ -106,10 +106,18 @@ test('Stack-based ReDoS analyzer catches nested/ambiguous quantifiers while allo
   }
 })
 
-test('validateRule handles null/non-object input without throwing', () => {
+test('validateRule handles null/non-object input without throwing and supports bilingual locale output', () => {
   for (const bad of [null, undefined, 'string', 42, []]) {
     const report = validateRule(bad)
     assert.equal(report.valid, false)
     assert.ok(report.issues.length > 0)
   }
+
+  const enReport = validateRule({ ...BASE_RULE, match: { toolNames: ['bash'] } }, { locale: 'en' })
+  assert.equal(enReport.valid, false)
+  assert.ok(enReport.issues[0]?.message.includes('Stage-1 deterministic filter'))
+
+  const zhReport = validateRule({ ...BASE_RULE, match: { toolNames: ['bash'] } }, { locale: 'zh' })
+  assert.equal(zhReport.valid, false)
+  assert.ok(zhReport.issues[0]?.message.includes('Stage-1 确定性过滤条件'))
 })

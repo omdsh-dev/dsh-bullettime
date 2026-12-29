@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { BulletTimeRule, RuntimeSettings } from '../shared/types.js'
+import type { BulletTimeRule, RuntimeSettings, SupportedLocale } from '../shared/types.js'
+import { normalizeLocale } from '../shared/i18n.js'
 import { validateRule } from '../shared/validation.js'
 import type { BulletTimeLiveHub } from './live-hub.js'
 import { logBulletTime } from './log.js'
@@ -118,13 +119,47 @@ export function createBulletTimeRouteTable(deps: ApiRoutesDeps): ConnectionFetch
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
-        const body = await readJsonBody<{ rule?: Partial<BulletTimeRule>; allowExistingId?: boolean }>(request)
+        const body = await readJsonBody<{
+          rule?: Partial<BulletTimeRule>
+          allowExistingId?: boolean
+          locale?: SupportedLocale
+        }>(request)
         if (!body?.rule) return jsonResponse({ ok: false, error: 'rule is required' }, 400)
         const health = validateRule(body.rule, {
           existingRules: deps.storage.listRules(),
           allowExistingId: body.allowExistingId ?? true,
+          locale: normalizeLocale(body.locale ?? 'zh'),
         })
         return jsonResponse({ ok: true, health })
+      },
+    },
+    {
+      path: '/api/dsh-bullettime/v1/rules/ai-edit',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        const body = await readJsonBody<{
+          ruleId?: string
+          prompt?: string
+          locale?: SupportedLocale
+          workspaceId?: string
+          cwd?: string
+        }>(request)
+        try {
+          const result = await deps.reflection.startRuleEditSession({
+            ...(body?.ruleId ? { ruleId: body.ruleId } : {}),
+            ...(body?.prompt ? { prompt: body.prompt } : {}),
+            ...(body?.locale ? { locale: normalizeLocale(body.locale) } : {}),
+            ...(body?.workspaceId ? { workspaceId: body.workspaceId } : {}),
+            ...(body?.cwd ? { cwd: body.cwd } : {}),
+          })
+          return jsonResponse({ ok: true, ...result })
+        } catch (error) {
+          return jsonResponse(
+            { ok: false, error: error instanceof Error ? error.message : String(error) },
+            500,
+          )
+        }
       },
     },
     {
@@ -246,6 +281,7 @@ export function createBulletTimeRouteTable(deps: ApiRoutesDeps): ConnectionFetch
           sessionId?: string
           forkAtSeq?: number
           customPrompt?: string
+          locale?: SupportedLocale
         }>(request)
         if (!body?.sessionId) {
           return jsonResponse({ ok: false, error: 'sessionId is required' }, 400)
@@ -255,6 +291,7 @@ export function createBulletTimeRouteTable(deps: ApiRoutesDeps): ConnectionFetch
             sourceSessionId: body.sessionId,
             ...(body.forkAtSeq !== undefined ? { forkAtSeq: body.forkAtSeq } : {}),
             ...(body.customPrompt ? { customPrompt: body.customPrompt } : {}),
+            ...(body.locale ? { locale: normalizeLocale(body.locale) } : {}),
             trigger: 'manual',
           })
           return jsonResponse({ ok: true, reflection })

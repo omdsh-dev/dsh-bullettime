@@ -1,8 +1,12 @@
-import { createElement, type ReactElement, type ReactNode } from 'react'
+import { createElement, useSyncExternalStore, type ReactElement, type ReactNode } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ISessions, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ResourceProvider } from '@deepseek-ai/dsh-client-resources/client'
-import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ChatNode, ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type {
+  ConversationViewsProps,
+  UiConversation,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {
@@ -12,12 +16,13 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SupportedLocale } from '../shared/types.js'
+import { normalizeLocale } from '../shared/i18n.js'
 import { BulletTimePageView } from './components/BulletTimePage.tsx'
 import { LiveStatusBarView } from './components/LiveStatusBar.tsx'
 import {
@@ -28,8 +33,11 @@ import {
   ReflectSideTabShell,
 } from './components/ReflectSideTab.tsx'
 import { SettingsCardView } from './components/SettingsCard.tsx'
-import { TurnTailControlsView } from './components/TurnTailControls.tsx'
-import { BulletTimeIcon } from './icons.tsx'
+import {
+  AssistantReflectActionView,
+  TurnTailControlsView,
+} from './components/TurnTailControls.tsx'
+import { BulletTimeIcon, SparkReflectIcon } from './icons.tsx'
 import { en, formatMessage, NS, zh, type BulletTimeLocaleKey, type Translator } from './locales.ts'
 import { mountBulletTimeStyles } from './styles.ts'
 
@@ -67,12 +75,28 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const name = 'dsh-bullettime-client'
 export const inject = ['slots', 'locale']
 
+interface LocaleRuntimeLike {
+  bind: (ns: typeof NS) => (key: BulletTimeLocaleKey) => string
+  getSnapshot?: () => { active?: string; revision?: number }
+  subscribe?: (fn: () => void) => () => void
+}
+
 function createTranslator(ctx: ClientContext): Translator {
   const bound = ctx.locale.bind(NS)
   return (key, vars) => {
     const raw = bound(key) || zh[key] || en[key] || key
     return formatMessage(raw, vars)
   }
+}
+
+function useActiveLocale(ctx: ClientContext): SupportedLocale {
+  const runtime = ctx.locale as unknown as LocaleRuntimeLike
+  const active = useSyncExternalStore(
+    (onChange) => runtime.subscribe?.(onChange) ?? (() => {}),
+    () => runtime.getSnapshot?.()?.active ?? 'zh',
+    () => 'zh',
+  )
+  return normalizeLocale(active)
 }
 
 function waitForAbort(signal: AbortSignal): Promise<void> {
@@ -82,8 +106,16 @@ function waitForAbort(signal: AbortSignal): Promise<void> {
   })
 }
 
+/**
+ * Mirrors official `@deepseek-ai/dsh-client-ui-sidechat`'s resource provider:
+ * retains the child Session with its `conversation` facet AND calls
+ * `uiConversation.binding(reference.binding).setInheritedHistoryFolded(true)`
+ * so the right Sidebar opens cleanly at the inherited-history divider rather
+ * than dumping the entire parent conversation transcript.
+ */
 function createReflectResourceProvider(
   sessions: ISessions,
+  getUiConversation: () => Pick<UiConversation, 'binding'> | undefined,
 ): ResourceProvider<'bullettime-reflect'> {
   return {
     protocol: 'bullettime-reflect',
@@ -99,7 +131,16 @@ function createReflectResourceProvider(
         facets: { conversation: true },
         signal,
       })
+      const conversation = getUiConversation()?.binding?.(reference.binding)
+      if (conversation?.setInheritedHistoryFolded) {
+        signal.addEventListener(
+          'abort',
+          () => { conversation.setInheritedHistoryFolded(false) },
+          { once: true },
+        )
+      }
       try {
+        conversation?.setInheritedHistoryFolded?.(true)
         yield {
           ok: true,
           value: {
@@ -126,31 +167,20 @@ function FixedReflectChatView(props: ConversationViewsProps): ReactElement {
 
 type ReflectConversationProps = PropsRuntime<'bullettime.reflect.conversation'> & PropsRenderFactories
 
+/**
+ * Matches official `@deepseek-ai/dsh-client-ui-sidechat` (`SidechatConversation`):
+ * side reflection always has inherited history, so render directly in `active` phase
+ * with `hero: false`.
+ */
 function ReflectConversationBody({
-  sessionId,
-  useSession,
-  useConversation,
-  useSessions,
   renderFactorySlot,
 }: ReflectConversationProps): ReactNode {
-  const session = useSession((s: { blank: boolean; awaitingFirstTurn: boolean; running: boolean; promptAttempted: boolean; openState: string }) => s)
-  const conversation = useConversation((c: { activeTargets: ReadonlySet<string> }) => c)
-  const active =
-    conversation.activeTargets.size > 0
-    || (!session.blank && !session.awaitingFirstTurn)
-    || session.running
-  const shellPhase = active ? 'active' : session.promptAttempted ? 'engaging' : 'blank'
-  const summaryBlank = useSessions((state: { byId: Record<string, { blank?: boolean } | undefined> }) => state.byId[sessionId]?.blank)
-  const settling = shellPhase === 'blank' && session.openState === 'loading' && summaryBlank !== true
-  const hero = shellPhase === 'blank' && (session.openState === 'open' || summaryBlank === true)
-  const phase = settling ? 'settling' : hero ? 'hero' : 'active'
-
   return renderFactorySlot(
     'conversation.content',
     {
       variant: 'embedded',
-      phase,
-      hero,
+      phase: 'active',
+      hero: false,
       onWorkspaceSelected: async () => {},
     },
     { slots: { views: FixedReflectChatView } },
@@ -159,6 +189,20 @@ function ReflectConversationBody({
 
 function PanelSidebarIcon({ size }: PropsRuntime<'sidebar.panellist'>): ReactElement {
   return createElement(BulletTimeIcon, { size: size ?? 18 })
+}
+
+function resolveClosingSeqForMessage(
+  snapshot: ChatSnapshot,
+  messageId: string,
+): number | undefined {
+  for (const node of snapshot.nodes.values()) {
+    if (node.kind !== 'turn-tail') continue
+    const tailNode = node as ChatNode<'turn-tail'>
+    if (tailNode.data.closing?.finalNode.messageId === messageId) {
+      return tailNode.data.closing.finalNode.seq ?? tailNode.data.seq
+    }
+  }
+  return undefined
 }
 
 export function apply(ctx: ClientContext): void {
@@ -173,6 +217,24 @@ export function apply(ctx: ClientContext): void {
       layout?.selectPanel?.(PANEL_ID)
     } catch {
       // ignore if layout unavailable
+    }
+  }
+
+  const openMainSession = (sessionId: string): void => {
+    try {
+      const uiWorkspace = ctx.get('uiWorkspace' as never) as {
+        openSession?: (target: SessionId) => void
+      } | undefined
+      const layout = ctx.get('layout' as never) as {
+        selectPanel?: (id: MainPanelId) => void
+      } | undefined
+      if (uiWorkspace?.openSession) {
+        uiWorkspace.openSession(sessionId as SessionId)
+        return
+      }
+      layout?.selectPanel?.('conversation' as MainPanelId)
+    } catch {
+      // ignore navigation failure
     }
   }
 
@@ -200,17 +262,12 @@ export function apply(ctx: ClientContext): void {
         })
         return
       }
-      // If called from the standalone BulletTime page (no mounted conversation surface),
-      // navigate to the source session first and then open the reflection tab in its right sidebar!
-      const uiWorkspace = ctx.get('uiWorkspace' as never) as {
-        openSession?: (target: SessionId) => void
-      } | undefined
-      const layout = ctx.get('layout' as never) as {
-        selectPanel?: (id: MainPanelId) => void
-      } | undefined
-      if (sourceSessionId && uiWorkspace?.openSession) {
-        uiWorkspace.openSession(sourceSessionId as SessionId)
+      if (sourceSessionId) {
+        openMainSession(sourceSessionId)
       } else {
+        const layout = ctx.get('layout' as never) as {
+          selectPanel?: (id: MainPanelId) => void
+        } | undefined
         layout?.selectPanel?.('conversation' as MainPanelId)
       }
       window.setTimeout(() => {
@@ -246,9 +303,12 @@ export function apply(ctx: ClientContext): void {
             locale: NS,
           },
           function BulletTimeMainPage() {
+            const locale = useActiveLocale(ctx)
             return createElement(BulletTimePageView, {
               onOpenReflection: (childId, reflId, sourceSid) =>
                 openReflectionInRightSidebar(childId, reflId, sourceSid),
+              onOpenSession: openMainSession,
+              locale,
               t,
             })
           },
@@ -298,7 +358,49 @@ export function apply(ctx: ClientContext): void {
     'dsh-bullettime: live composer status bar',
   )
 
-  // 3. Turn-Tail Controls: "Reflect Rules" Button + Collapsible BulletTime Badge
+  // 3a. "Reflect Rules" Native Icon Button inside the bottom `conversation.chat.assistant-actions` row
+  ctx.effect(
+    () =>
+      ctx.slots.inject('conversation.chat.assistant-actions', () =>
+        ctx.slots.register(
+          {
+            name: 'conversation.chat.assistant-actions',
+            id: 'dsh-bullettime-reflect-action',
+            order: 40,
+            locale: NS,
+          },
+          function BulletTimeAssistantReflectAction({
+            sessionId,
+            messageId,
+            useSessions,
+            useChat,
+          }: PropsRuntime<'conversation.chat.assistant-actions'>) {
+            const locale = useActiveLocale(ctx)
+            const sid = String(sessionId)
+            const origin = useSessions(
+              (list: { byId: Record<string, { origin?: string } | undefined> }) =>
+                list.byId[sessionId]?.origin,
+            )
+            const forkAtSeq = useChat((snapshot: ChatSnapshot) =>
+              resolveClosingSeqForMessage(snapshot, String(messageId)),
+            )
+            if (sid.startsWith('bt_side_') || origin === 'side' || origin === 'subagent') {
+              return null
+            }
+            return createElement(AssistantReflectActionView, {
+              sessionId: sid,
+              ...(forkAtSeq !== undefined ? { forkAtSeq } : {}),
+              locale,
+              onOpenReflection: (childId, reflId) =>
+                openReflectionInRightSidebar(childId, reflId, sid),
+              t,
+            })
+          },
+        )),
+    'dsh-bullettime: assistant action row reflect icon',
+  )
+
+  // 3b. Turn-Tail Interception Badge (renders ONLY when BulletTime intercepted in this turn)
   ctx.effect(
     () =>
       ctx.slots.inject('conversation.chat.turnTail', () =>
@@ -309,7 +411,7 @@ export function apply(ctx: ClientContext): void {
             order: 30,
             locale: NS,
           },
-          function BulletTimeTurnTail({
+          function BulletTimeTurnTailBadge({
             sessionId,
             seq,
             turn,
@@ -321,104 +423,135 @@ export function apply(ctx: ClientContext): void {
               sessionId: sid,
               seq,
               ...(startSeq !== undefined ? { turnStartSeq: startSeq } : {}),
-              onOpenReflection: (childId, reflId) =>
-                openReflectionInRightSidebar(childId, reflId, sid),
               t,
             })
           },
         )),
-    'dsh-bullettime: turn-tail controls',
+    'dsh-bullettime: turn-tail interception badge',
   )
 
-  // 4. Right Sidebar SideChat-Style Reflection Tab (Self-Contained Native Fork + Proposals Tray)
-  ctx.inject(['sessions' as never, 'resources' as never, 'sidebarRightTabs' as never], (scope) => {
-    const sessions = (scope as unknown as { sessions: ISessions }).sessions
-    const resources = (scope as unknown as {
-      resources: { register: (p: ResourceProvider<'bullettime-reflect'>) => () => void }
-    }).resources
-    const sidebarRightTabs = (scope as unknown as {
-      sidebarRightTabs: { register: (def: SidebarRightTabDefinition) => () => void }
-    }).sidebarRightTabs
+  // 4. Right Sidebar Official SideChat-Aligned Reflection Tab (Folded Inherited History + Proposals Tray)
+  ctx.inject(
+    ['sessions' as never, 'resources' as never, 'sidebarRightTabs' as never],
+    (scope) => {
+      const sessions = (scope as unknown as { sessions: ISessions }).sessions
+      const resources = (scope as unknown as {
+        resources: { register: (p: ResourceProvider<'bullettime-reflect'>) => () => void }
+      }).resources
+      const sidebarRightTabs = (scope as unknown as {
+        sidebarRightTabs: { register: (def: SidebarRightTabDefinition) => () => void }
+      }).sidebarRightTabs
+      const getUiConversation = (): Pick<UiConversation, 'binding'> | undefined => {
+        try {
+          return ctx.get('uiConversation' as never) as Pick<UiConversation, 'binding'> | undefined
+        } catch {
+          return undefined
+        }
+      }
 
-    scope.effect(
-      () => resources.register(createReflectResourceProvider(sessions)),
-      'dsh-bullettime: reflect resource provider',
-    )
+      scope.effect(
+        () => resources.register(createReflectResourceProvider(sessions, getUiConversation)),
+        'dsh-bullettime: reflect resource provider',
+      )
 
-    scope.effect(
-      () =>
-        sidebarRightTabs.register({
-          id: REFLECT_TAB_ID,
-          kind: 'bullettime-reflect',
-          patterns: [`${REFLECT_RESOURCE_PREFIX}**`],
-          priority: 'extension',
-          canOpen: (address) => parseReflectAddress(address) !== undefined,
-          title: () => t('reflect.tabTitle'),
-        }),
-      'dsh-bullettime: reflect sidebar tab type',
-    )
+      scope.effect(
+        () =>
+          sidebarRightTabs.register({
+            id: REFLECT_TAB_ID,
+            kind: 'bullettime-reflect',
+            patterns: [`${REFLECT_RESOURCE_PREFIX}**`],
+            priority: 'extension',
+            canOpen: (address) => parseReflectAddress(address) !== undefined,
+            title: () => t('reflect.tabTitle'),
+          }),
+        'dsh-bullettime: reflect sidebar tab type',
+      )
 
-    scope.effect(
-      () =>
-        ctx.slots.inject('sidebar.right.pane.tab', () =>
-          ctx.slots.register(
-            {
-              name: 'sidebar.right.pane.tab',
-              key: REFLECT_TAB_ID,
-              locale: NS,
-              children: {
-                'bullettime.reflect.conversation': {
-                  kind: 'single',
-                  scope: 'session',
+      scope.effect(
+        () =>
+          ctx.slots.inject('sidebar.right.pane.tab.title', () =>
+            ctx.slots.register(
+              {
+                name: 'sidebar.right.pane.tab.title',
+                key: REFLECT_TAB_ID,
+                locale: NS,
+              },
+              function BulletTimeReflectTabTitle() {
+                return createElement(
+                  'span',
+                  { className: 'bt-side-tab-title' },
+                  createElement(SparkReflectIcon, { size: 15 }),
+                  createElement('span', null, t('reflect.tabTitle')),
+                )
+              },
+            )),
+        'dsh-bullettime: reflect sidebar tab title',
+      )
+
+      scope.effect(
+        () =>
+          ctx.slots.inject('sidebar.right.pane.tab', () =>
+            ctx.slots.register(
+              {
+                name: 'sidebar.right.pane.tab',
+                key: REFLECT_TAB_ID,
+                locale: NS,
+                children: {
+                  'bullettime.reflect.conversation': {
+                    kind: 'single',
+                    scope: 'session',
+                  },
                 },
               },
-            },
-            function BulletTimeReflectTab({
-              useResource,
-              useTabInfo,
-              SessionProvider,
-              renderSlot,
-            }: PropsRuntime<'sidebar.right.pane.tab'>
-              & PropsRenderSlots<'bullettime.reflect.conversation'>) {
-              const { tab } = useTabInfo()
-              const parsed = parseReflectAddress(tab.contentId)
-              const resource = useResource<'bullettime-reflect'>(tab.contentId)
-              return createElement(
-                ReflectSideTabShell,
-                {
-                  childSessionId: parsed?.childSessionId ?? '',
-                  reflectionId: parsed?.reflectionId,
-                  onOpenRuleLibrary: openRuleLibraryPanel,
-                  t,
-                },
-                resource.value
-                  ? createElement(SessionProvider, {
-                      session: resource.value.reference,
-                      children: renderSlot('bullettime.reflect.conversation', {}),
-                    })
-                  : createElement(
-                      'div',
-                      { className: 'bt-body bt-header-sub' },
-                      resource.status === 'failed'
-                        ? String(resource.failure ?? 'Failed to load reflection session')
-                        : 'Loading reflection conversation…',
-                    ),
-              )
-            },
-          )),
-      'dsh-bullettime: reflect sidebar tab body',
-    )
+              function BulletTimeReflectTab({
+                useResource,
+                useTabInfo,
+                SessionProvider,
+                renderSlot,
+              }: PropsRuntime<'sidebar.right.pane.tab'>
+                & PropsRenderSlots<'bullettime.reflect.conversation'>) {
+                const locale = useActiveLocale(ctx)
+                const { tab } = useTabInfo()
+                const parsed = parseReflectAddress(tab.contentId)
+                const resource = useResource<'bullettime-reflect'>(tab.contentId)
+                return createElement(
+                  ReflectSideTabShell,
+                  {
+                    childSessionId: parsed?.childSessionId ?? '',
+                    reflectionId: parsed?.reflectionId,
+                    locale,
+                    onOpenRuleLibrary: openRuleLibraryPanel,
+                    t,
+                  },
+                  resource.value
+                    ? createElement(SessionProvider, {
+                        session: resource.value.reference,
+                        children: renderSlot('bullettime.reflect.conversation', {}),
+                      })
+                    : createElement(
+                        'div',
+                        { className: 'bt-body bt-header-sub' },
+                        resource.status === 'failed'
+                          ? String(resource.failure ?? t('reflect.loadConversationFailed'))
+                          : t('reflect.loadingConversation'),
+                      ),
+                )
+              },
+            )),
+        'dsh-bullettime: reflect sidebar tab body',
+      )
 
-    scope.effect(
-      () =>
-        ctx.slots.inject('bullettime.reflect.conversation', () =>
-          ctx.slots.register(
-            { name: 'bullettime.reflect.conversation' },
-            ReflectConversationBody,
-          )),
-      'dsh-bullettime: reflect embedded conversation',
-    )
-  })
+      scope.effect(
+        () =>
+          ctx.slots.inject('bullettime.reflect.conversation', () =>
+            ctx.slots.register(
+              { name: 'bullettime.reflect.conversation' },
+              ReflectConversationBody,
+            )),
+        'dsh-bullettime: reflect embedded conversation',
+      )
+    },
+  )
 
   // 5. DSH Settings Integration Quick Card
   ctx.effect(

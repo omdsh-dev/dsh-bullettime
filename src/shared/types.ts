@@ -2,6 +2,19 @@ export type RuleHook = 'pre_tool' | 'pre_finish'
 export type RuleSeverity = 'block' | 'hard_deny'
 export type RuleCategory = 'safety' | 'verification' | 'hygiene' | 'loop-guard' | 'custom'
 export type RuleSource = 'builtin' | 'custom' | 'reflected'
+export type SupportedLocale = 'zh' | 'en'
+
+export interface RuleLocaleText {
+  name?: string
+  description?: string
+  llmCheckPrompt?: string
+  hintPrompt?: string
+}
+
+export interface RuleI18nMap {
+  zh?: RuleLocaleText
+  en?: RuleLocaleText
+}
 
 export interface SessionCondition {
   codeModifiedSinceLastTest?: boolean
@@ -41,6 +54,7 @@ export interface BulletTimeRule {
   confirmWithLlm?: boolean
   llmCheckPrompt?: string
   hintPrompt: string
+  i18n?: RuleI18nMap
   source?: RuleSource
   createdAt?: string
   updatedAt?: string
@@ -96,6 +110,18 @@ export interface BulletTimeAuditEvent {
   finalToolCalls: AuditToolCallSummary[]
   hintInjected?: string
   reason: string
+}
+
+export interface BulletTimeStats {
+  totalInterceptions: number
+  totalRetries: number
+  retryPassedCount: number
+  hintInjectedCount: number
+  hardDeniedCount: number
+  bypassedCount: number
+  suppressedCount: number
+  ruleHitCounts: Record<string, number>
+  updatedAt?: string
 }
 
 export type LivePhase =
@@ -208,4 +234,5 @@ export interface BulletTimeOverview {
   snapshots: RollbackSnapshot[]
   recentAudit: BulletTimeAuditEvent[]
   ruleHitCounts: Record<string, number>
+  stats: BulletTimeStats
 }

@@ -45,6 +45,7 @@ interface PendingToolHint {
   ruleIds: string[]
   ruleNames: string[]
   reason: string
+  isHardDeny?: boolean
   createdAt: number
 }
 
@@ -285,10 +286,10 @@ export function buildInjectedHint(
   const ruleHeaders = rules.map((r) => `• [${r.id}] ${r.hintPrompt}`).join('\n')
   const intro =
     hook === 'pre_tool'
-      ? '[BulletTime Guardrail] This tool call was blocked after silent retries failed to resolve a rule violation.'
-      : '[BulletTime Guardrail] Please complete the required check before finishing this turn.'
-  const detail = reason.trim().length > 0 ? `\nReason: ${reason.trim()}` : ''
-  return `${intro}${detail}\nGuidance:\n${ruleHeaders}`
+      ? '[BulletTime 时间停止] 该工具调用在静默重试后仍违反规则，已被拦截。'
+      : '[BulletTime 时间停止] 请在结束本轮前完成要求的验证步骤。'
+  const detail = reason.trim().length > 0 ? `\n原因：${reason.trim()}` : ''
+  return `${intro}${detail}\n纠偏指引：\n${ruleHeaders}`
 }
 
 export function mountBulletTimeInterceptor(
@@ -456,7 +457,7 @@ export function mountBulletTimeInterceptor(
     try {
       const buffered = await bufferAttempt(() => ctx.llm.stream(checkOptions), signal)
       if (bypassSignal?.aborted) {
-        return { violation: false, reason: 'bypassed by user', mode }
+        return { violation: false, reason: '用户已手动放行', mode }
       }
       if (buffered.finish.kind === 'error' || buffered.finish.kind === 'aborted') {
         const errMsg = buffered.finish.failure.message
@@ -485,7 +486,7 @@ export function mountBulletTimeInterceptor(
       return { ...parsed, mode }
     } catch (error) {
       if (bypassSignal?.aborted) {
-        return { violation: false, reason: 'bypassed by user', mode }
+        return { violation: false, reason: '用户已手动放行', mode }
       }
       const errMsg = error instanceof Error ? error.message : String(error)
       logBulletTime(ctx, 'warn', 'llm_check_exception_failsafe', {
@@ -606,7 +607,7 @@ export function mountBulletTimeInterceptor(
           yield* releaseOnBypass(
             lastRejected ?? buffered,
             attempt,
-            `User bypassed interception (${lastReason || 'active check'})`,
+            `用户已手动放行拦截（${lastReason || '检查进行中'}）`,
             lastConfirmedRules,
             lastHook,
             lastLlmCheck,
@@ -695,7 +696,7 @@ export function mountBulletTimeInterceptor(
               retryCount: attempt,
               originalToolCalls: summarizeToolCalls(firstViolatingToolCalls),
               finalToolCalls: summarizeToolCalls(toolCalls),
-              reason: `Resolved cleanly on silent retry #${attempt}`,
+              reason: `静默重试第 ${attempt} 次已通过`,
             })
           }
           deps.liveHub.publish(sessionId, 'idle', { maxRetries, canBypass: false })
@@ -742,7 +743,7 @@ export function mountBulletTimeInterceptor(
             yield* releaseOnBypass(
               buffered,
               attempt,
-              'User bypassed during Stage-2 verification',
+              '用户已在 Stage-2 复核期间放行',
               llmRules,
               activeHook,
               llmCheckResult,
@@ -774,7 +775,7 @@ export function mountBulletTimeInterceptor(
               attempt > 0 ? firstViolatingToolCalls : toolCalls,
             ),
             finalToolCalls: summarizeToolCalls(toolCalls),
-            reason: llmCheckResult?.reason ?? 'suppressed by Stage-2 check',
+            reason: llmCheckResult?.reason ?? 'Stage-2 复核已判定放行',
           })
           deps.liveHub.publish(sessionId, 'idle', { maxRetries, canBypass: false })
           yield* buffered.chunks
@@ -796,11 +797,86 @@ export function mountBulletTimeInterceptor(
           yield* releaseOnBypass(
             lastRejected,
             attempt,
-            `User bypassed interception (${lastReason})`,
+            `用户已手动放行拦截（${lastReason}）`,
             lastConfirmedRules,
             lastHook,
             lastLlmCheck,
           )
+          return
+        }
+
+        // Confirmed `hard_deny` pre_tool violations fail fast without wasting silent retries!
+        const hasConfirmedHardDeny =
+          activeHook === 'pre_tool'
+          && confirmedRules.some((r) => r.severity === 'hard_deny')
+        if (hasConfirmedHardDeny) {
+          pruneExpiredPending()
+          const rejectedToolCalls = extractToolCalls(buffered.blocks)
+          const hint = buildInjectedHint(confirmedRules, reason, activeHook)
+          const ruleIds = confirmedRules.map((r) => r.id)
+          const ruleNames = confirmedRules.map((r) => r.name)
+          const entry: PendingToolHint = {
+            hint,
+            ruleIds,
+            ruleNames,
+            reason,
+            isHardDeny: true,
+            createdAt: Date.now(),
+          }
+          const targetIds =
+            matchedViolatingCallIds.length > 0
+              ? matchedViolatingCallIds
+              : rejectedToolCalls
+                  .map((tc) => (tc.id ? String(tc.id) : ''))
+                  .filter((id) => id.length > 0)
+          for (const callId of targetIds) {
+            pendingToolHintsByCallId.set(callId, entry)
+          }
+
+          logBulletTime(ctx, 'warn', 'hard_deny_confirmed', {
+            sessionId,
+            step: sessionState.stepCount,
+            hook: activeHook,
+            retryCount: attempt,
+            ruleIds,
+            reason,
+          })
+
+          deps.storage.appendAudit({
+            id: randomUUID(),
+            timestamp: new Date().toISOString(),
+            sessionId,
+            ...(currentTurnSeq !== undefined ? { turnSeq: currentTurnSeq } : {}),
+            stepHint: sessionState.stepCount,
+            hook: activeHook,
+            matchedRuleIds: ruleIds,
+            matchedRuleNames: ruleNames,
+            llmCheckResult,
+            action: 'hard_deny',
+            retryCount: attempt,
+            originalToolCalls: summarizeToolCalls(firstViolatingToolCalls),
+            finalToolCalls: summarizeToolCalls(rejectedToolCalls),
+            hintInjected: hint,
+            reason,
+          })
+
+          deps.liveHub.publish(sessionId, 'hint_injected', {
+            attempt,
+            maxRetries,
+            ruleIds,
+            ruleNames,
+            reason,
+            canBypass: false,
+          })
+          yield* buffered.chunks
+          const timer = setTimeout(() => {
+            if (deps.liveHub.getStatus(sessionId).phase === 'hint_injected') {
+              deps.liveHub.publish(sessionId, 'idle', { maxRetries, canBypass: false })
+            }
+            hintIdleTimers.delete(sessionId)
+          }, 2500)
+          timer.unref?.()
+          hintIdleTimers.set(sessionId, timer)
           return
         }
 
@@ -824,7 +900,7 @@ export function mountBulletTimeInterceptor(
         yield* releaseOnBypass(
           lastRejected,
           maxRetries,
-          `User bypassed interception (${lastReason})`,
+          `用户已手动放行拦截（${lastReason}）`,
           lastConfirmedRules,
           lastHook,
           lastLlmCheck,
@@ -959,10 +1035,15 @@ export function mountBulletTimeInterceptor(
         return {
           kind: 'deny',
           reason: pending.hint,
-          info: {
-            name: 'BulletTimeHintError',
-            code: 'BULLETTIME_HINT_DENY',
-          },
+          info: pending.isHardDeny
+            ? {
+                name: 'BulletTimeHardDenyError',
+                code: 'BULLETTIME_HARD_DENY',
+              }
+            : {
+                name: 'BulletTimeHintError',
+                code: 'BULLETTIME_HINT_DENY',
+              },
         }
       }
     }

@@ -86,6 +86,9 @@ test('HTTP API route table handles overview, toggle, settings, and bypass cleanl
     const overview = await overviewRes.json()
     assert.equal(overview.rules.length, 18)
     assert.equal(overview.settings.maxRetries, 3)
+    assert.equal(overview.settings.judgeMaxTokens, 32768)
+    assert.equal(overview.stats.totalInterceptions, 0)
+    assert.equal(overview.stats.totalRetries, 0)
 
     // Toggle a rule off via API
     const toggleRes = await byPath.get('/api/dsh-bullettime/v1/rules/toggle').fetch(
@@ -101,13 +104,14 @@ test('HTTP API route table handles overview, toggle, settings, and bypass cleanl
     const settingsRes = await byPath.get('/api/dsh-bullettime/v1/settings').fetch(
       new Request('http://localhost/api/dsh-bullettime/v1/settings', {
         method: 'POST',
-        body: JSON.stringify({ proposalMergeMode: 'auto', maxRetries: 2 }),
+        body: JSON.stringify({ proposalMergeMode: 'auto', maxRetries: 2, judgeMaxTokens: 65536 }),
       }),
     )
     assert.equal(settingsRes.status, 200)
     const updatedSettings = (await settingsRes.json()).settings
     assert.equal(updatedSettings.proposalMergeMode, 'auto')
     assert.equal(updatedSettings.maxRetries, 2)
+    assert.equal(updatedSettings.judgeMaxTokens, 65536)
 
     // Bypass route
     const handle = liveHub.beginInterception('sess_api_1')

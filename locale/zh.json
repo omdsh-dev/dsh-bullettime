@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "时间停止（BulletTime）",
+    "description": "运行时时间停止护栏与可视化规则库：Stage-1 确定性筛选、Stage-2 语义复核、静默重试与纠偏提示注入，支持官方 SideChat 规则反思、AI 对话修改规则与拦截统计。"
+  }
+}

@@ -7,6 +7,7 @@ import type {
   RuleHealthReport,
   RuleProposal,
   RuntimeSettings,
+  SupportedLocale,
 } from '../shared/types.js'
 
 const API_BASE = './api/dsh-bullettime/v1'
@@ -93,11 +94,22 @@ export const bulletTimeApi = {
       '/rules',
       { method: 'POST', body: { rule, allowExistingId } },
     ),
-  validateRule: (rule: Partial<BulletTimeRule>, allowExistingId = true) =>
+  validateRule: (rule: Partial<BulletTimeRule>, allowExistingId = true, locale?: SupportedLocale) =>
     requestJson<{ ok: boolean; health: RuleHealthReport }>('/rules/validate', {
       method: 'POST',
-      body: { rule, allowExistingId },
+      body: { rule, allowExistingId, ...(locale ? { locale } : {}) },
     }),
+  startRuleEdit: (input: {
+    ruleId?: string
+    prompt?: string
+    locale?: SupportedLocale
+    workspaceId?: string
+    cwd?: string
+  }) =>
+    requestJson<{ ok: boolean; sessionId: string; mode: 'create' | 'edit'; targetRuleId?: string }>(
+      '/rules/ai-edit',
+      { method: 'POST', body: input },
+    ),
   toggleRule: (id: string, enabled: boolean) =>
     requestJson<{ ok: boolean; rule: BulletTimeRule }>('/rules/toggle', {
       method: 'POST',
@@ -135,7 +147,12 @@ export const bulletTimeApi = {
       method: 'POST',
       body: patch,
     }),
-  startReflection: (input: { sessionId: string; forkAtSeq?: number; customPrompt?: string }) =>
+  startReflection: (input: {
+    sessionId: string
+    forkAtSeq?: number
+    customPrompt?: string
+    locale?: SupportedLocale
+  }) =>
     requestJson<{ ok: boolean; reflection: ReflectionRecord }>('/reflect/start', {
       method: 'POST',
       body: input,

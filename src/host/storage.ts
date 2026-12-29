@@ -13,6 +13,7 @@ import type {
   BulletTimeAuditEvent,
   BulletTimeOverview,
   BulletTimeRule,
+  BulletTimeStats,
   ReflectionRecord,
   RollbackSnapshot,
   RuleProposal,
@@ -34,6 +35,19 @@ const EMPTY_RULES_STORE: RulesStoreFile = {
   version: 1,
   overrides: {},
   deletedBuiltins: [],
+}
+
+function createEmptyStats(): BulletTimeStats {
+  return {
+    totalInterceptions: 0,
+    totalRetries: 0,
+    retryPassedCount: 0,
+    hintInjectedCount: 0,
+    hardDeniedCount: 0,
+    bypassedCount: 0,
+    suppressedCount: 0,
+    ruleHitCounts: {},
+  }
 }
 
 const MAX_SNAPSHOTS = 50
@@ -85,8 +99,8 @@ export function sanitizeSettingsPatch(
         patch.maxRetries = val
         break
       case 'judgeMaxTokens':
-        if (typeof val !== 'number' || !Number.isSafeInteger(val) || val < 64 || val > 16384) {
-          return { ok: false, error: 'judgeMaxTokens must be an integer between 64 and 16384.' }
+        if (typeof val !== 'number' || !Number.isSafeInteger(val) || val < 64 || val > 131072) {
+          return { ok: false, error: 'judgeMaxTokens must be an integer between 64 and 131072.' }
         }
         patch.judgeMaxTokens = val
         break
@@ -157,6 +171,42 @@ function readJsonFile<T>(filePath: string, fallback: T): T {
   }
 }
 
+function applyAuditEventToStats(stats: BulletTimeStats, event: BulletTimeAuditEvent): void {
+  const retries = Number.isFinite(event.retryCount) && event.retryCount > 0 ? Math.floor(event.retryCount) : 0
+  stats.totalRetries += retries
+
+  switch (event.action) {
+    case 'suppressed':
+      stats.suppressedCount += 1
+      break
+    case 'retry_pass':
+      stats.totalInterceptions += 1
+      stats.retryPassedCount += 1
+      break
+    case 'hint_injected':
+      stats.totalInterceptions += 1
+      stats.hintInjectedCount += 1
+      break
+    case 'hard_deny':
+      stats.totalInterceptions += 1
+      stats.hardDeniedCount += 1
+      break
+    case 'bypassed':
+      stats.totalInterceptions += 1
+      stats.bypassedCount += 1
+      break
+    case 'pass':
+      break
+  }
+
+  if (event.action !== 'pass' && event.action !== 'suppressed') {
+    for (const id of event.matchedRuleIds) {
+      stats.ruleHitCounts[id] = (stats.ruleHitCounts[id] ?? 0) + 1
+    }
+  }
+  stats.updatedAt = event.timestamp || new Date().toISOString()
+}
+
 export class BulletTimeStorage {
   readonly rootDir: string
   private readonly rulesFile: string
@@ -165,10 +215,12 @@ export class BulletTimeStorage {
   private readonly reflectionsFile: string
   private readonly snapshotsFile: string
   private readonly auditFile: string
+  private readonly statsFile: string
   private readonly builtinMap: Map<string, BulletTimeRule>
   private readonly changeListeners = new Set<() => void>()
   private auditRing: BulletTimeAuditEvent[] = []
   private auditLineCount = 0
+  private stats: BulletTimeStats = createEmptyStats()
 
   constructor(rootDir: string) {
     this.rootDir = resolve(rootDir)
@@ -178,9 +230,11 @@ export class BulletTimeStorage {
     this.reflectionsFile = join(this.rootDir, 'reflections.json')
     this.snapshotsFile = join(this.rootDir, 'snapshots.json')
     this.auditFile = join(this.rootDir, 'audit.jsonl')
+    this.statsFile = join(this.rootDir, 'stats.json')
     this.builtinMap = new Map(DEFAULT_DAILY_RULES.map((r) => [r.id, r]))
     mkdirSync(this.rootDir, { recursive: true })
     this.hydrateAuditRing()
+    this.hydrateStats()
   }
 
   private hydrateAuditRing(): void {
@@ -206,6 +260,58 @@ export class BulletTimeStorage {
     } catch {
       this.auditRing = []
       this.auditLineCount = 0
+    }
+  }
+
+  private hydrateStats(): void {
+    if (existsSync(this.statsFile)) {
+      const raw = readJsonFile<Partial<BulletTimeStats>>(this.statsFile, {})
+      this.stats = {
+        totalInterceptions: typeof raw.totalInterceptions === 'number' ? raw.totalInterceptions : 0,
+        totalRetries: typeof raw.totalRetries === 'number' ? raw.totalRetries : 0,
+        retryPassedCount: typeof raw.retryPassedCount === 'number' ? raw.retryPassedCount : 0,
+        hintInjectedCount: typeof raw.hintInjectedCount === 'number' ? raw.hintInjectedCount : 0,
+        hardDeniedCount: typeof raw.hardDeniedCount === 'number' ? raw.hardDeniedCount : 0,
+        bypassedCount: typeof raw.bypassedCount === 'number' ? raw.bypassedCount : 0,
+        suppressedCount: typeof raw.suppressedCount === 'number' ? raw.suppressedCount : 0,
+        ruleHitCounts:
+          raw.ruleHitCounts && typeof raw.ruleHitCounts === 'object' && !Array.isArray(raw.ruleHitCounts)
+            ? { ...raw.ruleHitCounts }
+            : {},
+        ...(typeof raw.updatedAt === 'string' ? { updatedAt: raw.updatedAt } : {}),
+      }
+      return
+    }
+
+    // First-time migration: backfill cumulative stats from any existing audit log lines.
+    const migrated = createEmptyStats()
+    if (existsSync(this.auditFile)) {
+      try {
+        const raw = readFileSync(this.auditFile, 'utf8')
+        for (const line of raw.split('\n')) {
+          if (!line.trim()) continue
+          try {
+            const ev = JSON.parse(line) as BulletTimeAuditEvent
+            applyAuditEventToStats(migrated, ev)
+          } catch {
+            // ignore malformed line
+          }
+        }
+      } catch {
+        // ignore read error
+      }
+    }
+    this.stats = migrated
+    if (
+      migrated.totalInterceptions > 0
+      || migrated.totalRetries > 0
+      || migrated.suppressedCount > 0
+    ) {
+      try {
+        atomicWriteJson(this.statsFile, this.stats)
+      } catch {
+        // ignore write failure during init
+      }
     }
   }
 
@@ -278,7 +384,22 @@ export class BulletTimeStorage {
     for (const builtin of DEFAULT_DAILY_RULES) {
       if (deleted.has(builtin.id)) continue
       const override = store.overrides[builtin.id]
-      merged.set(builtin.id, override ? { ...override, source: override.source ?? 'builtin' } : { ...builtin })
+      if (override) {
+        // Preserve built-in i18n translations when a prior toggle/override didn't alter
+        // the localized name/description and predates i18n metadata.
+        const inheritI18n =
+          !override.i18n
+          && builtin.i18n
+          && override.name === builtin.name
+          && override.description === builtin.description
+        merged.set(builtin.id, {
+          ...override,
+          ...(inheritI18n ? { i18n: builtin.i18n } : {}),
+          source: override.source ?? 'builtin',
+        })
+      } else {
+        merged.set(builtin.id, { ...builtin })
+      }
     }
 
     for (const [id, rule] of Object.entries(store.overrides)) {
@@ -434,8 +555,6 @@ export class BulletTimeStorage {
     const target = snaps.find((s) => s.id === snapshotId)
     if (!target) return { ok: false, error: `Snapshot "${snapshotId}" not found.` }
 
-    // Only persist custom rules and modified built-ins in `overrides` so unmodified
-    // built-in rules continue to receive future plugin updates cleanly.
     const overrides: Record<string, BulletTimeRule> = {}
     for (const r of target.rules) {
       const builtin = this.builtinMap.get(r.id)
@@ -565,7 +684,7 @@ export class BulletTimeStorage {
   }
 
   // -------------------------------------------------------------------------
-  // Audit Log
+  // Audit Log & Persistent Cumulative Stats
   // -------------------------------------------------------------------------
 
   appendAudit(event: BulletTimeAuditEvent): void {
@@ -573,11 +692,11 @@ export class BulletTimeStorage {
     if (this.auditRing.length > MAX_AUDIT_RING) {
       this.auditRing.splice(0, this.auditRing.length - MAX_AUDIT_RING)
     }
+    applyAuditEventToStats(this.stats, event)
     try {
       mkdirSync(this.rootDir, { recursive: true })
       this.auditLineCount += 1
       if (this.auditLineCount > MAX_AUDIT_FILE_LINES) {
-        // Rotate/compact audit.jsonl atomically to keep bounded disk footprint
         const content = `${this.auditRing.map((e) => JSON.stringify(e)).join('\n')}\n`
         const tmpPath = `${this.auditFile}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
         writeFileSync(tmpPath, content, 'utf8')
@@ -586,6 +705,7 @@ export class BulletTimeStorage {
       } else {
         appendFileSync(this.auditFile, `${JSON.stringify(event)}\n`, 'utf8')
       }
+      atomicWriteJson(this.statsFile, this.stats)
       this.notify()
     } catch {
       // Never crash agent loop on audit I/O errors.
@@ -603,18 +723,19 @@ export class BulletTimeStorage {
     return out
   }
 
-  getRuleHitCounts(): Record<string, number> {
-    const counts: Record<string, number> = {}
-    for (const ev of this.auditRing) {
-      if (ev.action === 'pass' || ev.action === 'suppressed') continue
-      for (const id of ev.matchedRuleIds) {
-        counts[id] = (counts[id] ?? 0) + 1
-      }
+  getStats(): BulletTimeStats {
+    return {
+      ...this.stats,
+      ruleHitCounts: { ...this.stats.ruleHitCounts },
     }
-    return counts
+  }
+
+  getRuleHitCounts(): Record<string, number> {
+    return { ...this.stats.ruleHitCounts }
   }
 
   getOverview(baseSettings: RuntimeSettings): BulletTimeOverview {
+    const stats = this.getStats()
     return {
       settings: this.getSettings(baseSettings),
       rules: this.listRules(),
@@ -623,7 +744,8 @@ export class BulletTimeStorage {
       reflections: this.listReflections(),
       snapshots: this.listSnapshots(),
       recentAudit: this.listRecentAudit(120),
-      ruleHitCounts: this.getRuleHitCounts(),
+      ruleHitCounts: stats.ruleHitCounts,
+      stats,
     }
   }
 }

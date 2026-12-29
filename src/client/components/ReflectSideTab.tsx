@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import type { ReflectionRecord, RuleProposal } from '../../shared/types.js'
+import type { ReflectionRecord, RuleProposal, SupportedLocale } from '../../shared/types.js'
+import { resolveRuleName } from '../../shared/i18n.js'
 import { bulletTimeApi } from '../api.js'
-import { BulletTimeIcon, RollbackIcon } from '../icons.tsx'
+import { BulletTimeIcon, RollbackIcon, SpinnerIcon } from '../icons.tsx'
 import type { Translator } from '../locales.js'
 
 export const REFLECT_TAB_ID = 'dsh-bullettime:reflect'
@@ -43,6 +44,7 @@ export function parseReflectAddress(value: string): ParsedReflectAddress | undef
 export interface ReflectSideTabShellProps {
   childSessionId: string
   reflectionId?: string
+  locale: SupportedLocale
   onOpenRuleLibrary: () => void
   t: Translator
   children?: ReactNode
@@ -51,6 +53,7 @@ export interface ReflectSideTabShellProps {
 export function ReflectSideTabShell({
   childSessionId,
   reflectionId,
+  locale,
   onOpenRuleLibrary,
   t,
   children,
@@ -76,8 +79,6 @@ export function ReflectSideTabShell({
 
   useEffect(() => {
     void refresh()
-    // Poll rapidly while reflection is running; slow down to 8s once completed so
-    // follow-up turns in SideChat still surface new proposals without hammering disk.
     const intervalMs = reflection?.status === 'running' || !reflection ? 2200 : 8000
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return
@@ -127,24 +128,22 @@ export function ReflectSideTabShell({
   }
 
   return (
-    <div className="bt-root bt-side-wrap">
+    <div className="bt-root bt-side-wrap" data-sidechat="" data-sidebar-chat="">
       <div className="bt-side-proposals">
-        <div className="bt-card-head" style={{ marginBottom: 8 }}>
+        <div className="bt-card-head" style={{ alignItems: 'center', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <BulletTimeIcon size={14} />
-            <strong>{t('reflect.proposalsTitle')}</strong>
-            <span className="bt-badge">{proposals.length}</span>
-            {reflection?.status === 'running' ? (
-              <span className="bt-pulse" />
-            ) : null}
+            <strong className="bt-card-title">{t('reflect.proposalsTitle')}</strong>
+            <span className="bt-tab-count bt-num">{proposals.length}</span>
+            {reflection?.status === 'running' ? <SpinnerIcon size={13} /> : null}
           </div>
-          <button type="button" className="bt-btn" onClick={onOpenRuleLibrary}>
+          <button type="button" className="bt-btn bt-btn-ghost bt-btn-sm" onClick={onOpenRuleLibrary}>
             {t('reflect.openPage')}
           </button>
         </div>
 
         {errorMsg ? (
-          <div className="bt-badge bt-badge-danger" style={{ marginBottom: 6 }}>
+          <div className="bt-alert-error" style={{ marginBottom: 8 }}>
             {errorMsg}
           </div>
         ) : null}
@@ -154,22 +153,24 @@ export function ReflectSideTabShell({
         ) : (
           <div className="bt-list">
             {proposals.map((p) => (
-              <div key={p.id} className="bt-card" style={{ padding: '8px 10px' }}>
+              <div key={p.id} className="bt-card" style={{ padding: '10px 12px' }}>
                 <div className="bt-card-head">
                   <div>
                     <div className="bt-card-title">
-                      {p.proposedRule?.name || p.targetRuleId}
+                      {p.proposedRule
+                        ? resolveRuleName(p.proposedRule, locale)
+                        : p.targetRuleId}
                     </div>
                     <div className="bt-card-id">
                       {p.action.toUpperCase()} · {p.targetRuleId}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 4 }}>
+                  <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                     {p.status === 'pending' ? (
                       <>
                         <button
                           type="button"
-                          className="bt-btn bt-btn-primary"
+                          className="bt-btn bt-btn-primary bt-btn-sm"
                           disabled={busyId === p.id}
                           onClick={() => { void handleApprove(p) }}
                         >
@@ -177,7 +178,7 @@ export function ReflectSideTabShell({
                         </button>
                         <button
                           type="button"
-                          className="bt-btn"
+                          className="bt-btn bt-btn-sm"
                           disabled={busyId === p.id}
                           onClick={() => { void handleReject(p) }}
                         >
@@ -192,25 +193,29 @@ export function ReflectSideTabShell({
                         {p.snapshotId ? (
                           <button
                             type="button"
-                            className="bt-btn"
+                            className="bt-btn bt-btn-sm"
                             disabled={busyId === p.id}
                             onClick={() => { void handleRollback(p) }}
                           >
                             <RollbackIcon size={12} />
-                            {t('reflect.rollback')}
+                            <span>{t('reflect.rollback')}</span>
                           </button>
                         ) : null}
                       </>
                     ) : (
                       <span className="bt-badge bt-badge-muted">
-                        {p.status === 'rolled_back' ? t('reflect.rolledBack') : t('reflect.rejected')}
+                        {p.status === 'rolled_back'
+                          ? t('reflect.rolledBack')
+                          : t('reflect.rejected')}
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="bt-card-desc">{p.rationale}</div>
+                <p className="bt-card-desc" style={{ marginBottom: p.proposedRule?.hintPrompt ? 6 : 0 }}>
+                  {p.rationale}
+                </p>
                 {p.proposedRule?.hintPrompt ? (
-                  <div className="bt-code-box">Hint: {p.proposedRule.hintPrompt}</div>
+                  <pre className="bt-code-box">{p.proposedRule.hintPrompt}</pre>
                 ) : null}
               </div>
             ))}
